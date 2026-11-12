@@ -39,6 +39,7 @@ export default async function PostPage({ searchParams }: PostPageProps) {
             author: {
                 select: {
                     username: true,
+                    image: true
                 },
             },
             mergedImage: {
@@ -126,11 +127,15 @@ export default async function PostPage({ searchParams }: PostPageProps) {
     }
 
     return (
-        <main className="px-4 py-6">
+        <main className="px-4 py-4">
             <PostCard
                 key={post.id}
                 post={postData}
                 canRate={Boolean(userId)}
+                currentUser={session ? {
+                    username: session.user.username,
+                    image: session.user.image ?? null,
+                } : null}
             />
         </main>
     )

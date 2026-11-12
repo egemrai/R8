@@ -26,7 +26,7 @@ export function useInfiniteScroll({
                 const entry = entries[0]
 
                 if (entry.isIntersecting && !loading) {
-                    console.log('observer çalıştı')
+                    // console.log('observer çalıştı')
                     onLoadMore()
                 }
             },

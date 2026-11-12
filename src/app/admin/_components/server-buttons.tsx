@@ -211,16 +211,7 @@ export default function ServerButtons() {
 
 
 
-    const test = async () => {
-        try {
-            const res = await fetch(`/api/get-user`)
-            const data = await res.json()
-            console.log('es search:', data)
-        } catch (error) {
-            console.error(error)
-        }
 
-    }
 
 
 
@@ -315,12 +306,7 @@ export default function ServerButtons() {
                 {` ==> DeleteFollowFromES`}
             </div>
 
-            <div className="flex items-center">
-                <Button onClick={() => test()}
-                    disabled={handleGetAllFollowsFromElasticSearchActionLoading}
-                    className="h-8 w-12 rounded-full bg-purple-500 hover:cursor-pointer hover:bg-purple-700 disabled:bg-amber-600" />
-                {` ==> es search`}
-            </div>
+
 
 
         </div>

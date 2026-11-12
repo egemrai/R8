@@ -23,6 +23,11 @@ enum PostVisibility {
   hidden
 }
 
+enum CommentReactionType {
+  like
+  dislike
+}
+
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
@@ -60,6 +65,8 @@ model User {
   accounts      Account[]
 
   imageRatings ImageRating[]  // Kullanıcının fotoğraflara verdiği oylarla ilişki kurar.
+
+  commentReactions CommentReaction[]   // Kullanıcının yorumlara verdiği like/dislike kayıtları.
 
 }
 
@@ -171,6 +178,18 @@ model Comment {
   id      String @id @default(cuid())
   content String
 
+  // Cevap verilen yorumun kimliği; ana yorumlarda null olur.
+  parentId String?
+
+  // Gerçekte cevap verilen yorumla ilişki kurar.
+  parent Comment? @relation("CommentReplies", fields: [parentId], references: [id], onDelete: Cascade)
+
+  // Bu yoruma doğrudan verilen cevaplar.
+  replies Comment[] @relation("CommentReplies")
+
+  // Yoruma verilen like ve dislike kayıtları.
+  reactions CommentReaction[]
+
   postId  String
   post    Post @relation(fields: [postId], references: [id], onDelete: Cascade)
 
@@ -179,6 +198,45 @@ model Comment {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  // Gönderinin ana yorumlarını ve belirli bir yorumun cevaplarını sıralı getirmeyi destekler.
+  @@index([postId, parentId, createdAt, id])
+
+  // Üst yorum üzerinden cevaplara erişimi destekler.
+  @@index([parentId])
+}
+
+// Kullanıcının bir yoruma verdiği tek tepkiyi tutar.
+model CommentReaction {
+  // Tepki kaydının benzersiz kimliği.
+  id String @id @default(cuid())
+
+  // Seçilen tepki: like veya dislike.
+  type CommentReactionType
+
+  // Tepki veren kullanıcının kimliği.
+  userId String
+
+  // Kullanıcı silinince tepki kaydı da silinir.
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  // Tepki verilen yorumun kimliği.
+  commentId String
+
+  // Yorum silinince tepki kaydı da silinir.
+  comment Comment @relation(fields: [commentId], references: [id], onDelete: Cascade)
+
+  // Tepkinin oluşturulma zamanı.
+  createdAt DateTime @default(now())
+
+  // Tepkinin son değiştirilme zamanı.
+  updatedAt DateTime @updatedAt
+
+  // Aynı kullanıcı aynı yoruma hem like hem dislike veremez.
+  @@unique([userId, commentId])
+
+  // Yorumun like ve dislike sayılarını sorgulamayı destekler.
+  @@index([commentId, type])
 }
 
 model Like {

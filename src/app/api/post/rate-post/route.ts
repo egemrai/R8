@@ -1,5 +1,6 @@
 import { auth } from "@/lib/auth"
 import prisma from "@/lib/prisma"
+import { RequestError } from "@/utils/classes/RequestError"
 import { z } from "zod"
 
 export const runtime = "nodejs"
@@ -14,15 +15,6 @@ const ratingSchema = z.object({
     ).min(1).max(3),
 })
 
-// İstemciye döndürülecek hatanın HTTP durumunu taşır.
-class RequestError extends Error {
-    constructor(
-        message: string,
-        readonly status: number
-    ) {
-        super(message)
-    }
-}
 
 export async function POST(req: Request) {
     try {

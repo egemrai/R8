@@ -10,7 +10,12 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { usePathname } from "next/navigation"
 import { authClient } from "@/lib/auth-client"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import { toast } from "sonner"
+import { useInfiniteScroll } from "@/hooks/useInfiniteScroll"
+import { CldImage } from "next-cloudinary"
+import Image from "next/image"
+import { getProfileImageSource } from "@/utils/user-image-letter"
 
 export function Navbar() {
     const pathname = usePathname()
@@ -25,17 +30,150 @@ export function Navbar() {
         isPending,
     } = authClient.useSession()
 
+    const [users, setUsers] = useState<any[]>([])
+
     const [searchInput, setSearchInput] = useState("")
 
+    const [cursor, setCursor] = useState<string | null>(null)
+    const [hasMore, setHasMore] = useState(false)
+    const [loading, setLoading] = useState(false)
+
     const username = session?.user.username ?? ""
-    const isSearchOpen = searchInput.length > 0
+    const isSearchOpen = searchInput.trim().length > 0
+    const [showSearch, setShowSearch] = useState(false)
+
+    async function fetchUsers({
+        reset = false,
+        signal,
+    }: {
+        reset?: boolean
+        signal?: AbortSignal
+    }) {
+
+        if (!searchInput.trim() || signal?.aborted) return
+        if (loading && !reset) return
+        if (!hasMore && !reset) return
+
+        setLoading(true)
+
+        try {
+            //cursor yerine başka isim bulamadım _ ekledim
+            const cursor_ = reset ? undefined : cursor
+
+            // API / server action
+            const res = await fetch("/api/user/fetch-users", {
+                method: "POST",
+                signal,
+                headers: {
+                    "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                    searchInput: searchInput,
+                    cursor: cursor_,
+                }),
+            })
+
+            const data = await res.json()
+            if (signal?.aborted) return
+            if (!res.ok) {
+                throw new Error(
+                    typeof data?.error === "string"
+                        ? data.error
+                        : "Failed to load users."
+                )
+            }
+
+
+            setUsers(prev => reset ? data.users : [...prev, ...data.users])
+            setCursor(data.cursor)
+            setHasMore(data.hasMore)
+
+        } catch (error) {
+            if (signal?.aborted) return
+
+            toast.error("Failed to load users.", {
+                description: error instanceof Error
+                    ? error.message
+                    : String(error),
+            })
+        } finally {
+            if (!signal?.aborted) {
+                setLoading(false)
+            }
+        }
+    }
+
+    const controllerRef = useRef<AbortController | null>(null)
+
+    const loaderRef = useInfiniteScroll({
+        loading,
+        hasMore,
+        onLoadMore: () => fetchUsers({ reset: false, signal: controllerRef.current?.signal })
+    })
+
+    const usersList = (
+        <div className="overflow-y-auto">
+            <div className="flex flex-col gap-1">
+                {users.map((user, i) => (
+                    <Link
+                        key={user.id}
+                        href={`/user?username=${encodeURIComponent(user.username)}`}
+                        onClick={() => setShowSearch(false)}
+                        className="flex items-center gap-3 px-4 py-3 text-black transition-colors hover:bg-zinc-100 focus-visible:bg-zinc-100"
+                    >
+                        <div className="size-10 shrink-0 overflow-hidden rounded-full">
+                            {user.image ? (
+                                <CldImage
+                                    src={user.image}
+                                    width={40}
+                                    height={40}
+                                    crop="fill"
+                                    alt={`${user.username} profile picture`}
+                                    className="h-full w-full object-cover"
+                                />
+                            ) : (
+                                <Image
+                                    src={getProfileImageSource(user.username)}
+                                    width={40}
+                                    height={40}
+                                    alt={`${user.username} profile picture`}
+                                    className="h-full w-full object-cover"
+                                />
+                            )}
+                        </div>
+
+                        <span className="min-w-0 truncate text-sm font-medium">
+                            {user.username}
+                        </span>
+                    </Link>
+
+                ))}
+            </div>
+
+
+            {hasMore && (
+                <div ref={loaderRef} className="border-s-2 w-full border-amber-500 h-10" />
+            )}
+        </div>
+    )
 
     useEffect(() => {
-        const timer = setTimeout(() => {
+        if (!searchInput.trim()) return
 
+        const controller = new AbortController()
+        controllerRef.current = controller
+
+        const timer = setTimeout(() => {
+            fetchUsers({
+                reset: true,
+                signal: controller.signal
+            })
         }, 400)
 
-        return () => clearTimeout(timer)
+        return () => {
+            clearTimeout(timer)
+            controller.abort()
+        }
     }, [searchInput])
 
     return (
@@ -58,13 +196,25 @@ export function Navbar() {
                 </Link>
 
                 {/* ORTA: Kullanıcı arama */}
-                <div className="relative min-w-0">
+                <div className="relative min-w-0"
+                    onBlur={event => {
+                        if (!event.currentTarget.contains(event.relatedTarget)) {
+                            setShowSearch(false)
+                        }
+                    }}
+                >
                     <input
                         type="search"
                         value={searchInput}
-                        onChange={e => setSearchInput(e.target.value)}
-                        placeholder="Kullanıcı ara..."
-                        aria-label="Kullanıcı ara"
+                        onFocus={() => setShowSearch(true)}
+                        onChange={e => {
+                            setSearchInput(e.target.value)
+                            setUsers([])
+                            setLoading(false)
+                        }
+                        }
+                        placeholder="Search user..."
+                        aria-label="Search user"
                         className={`
                             w-full min-w-0 border border-gray-200
                             bg-white px-3 py-2 text-sm text-black
@@ -73,7 +223,7 @@ export function Navbar() {
                             ${isSearchOpen ? "rounded-t-md" : "rounded-md"}
                         `}
                     />
-                    {isSearchOpen && (
+                    {isSearchOpen && showSearch && (
                         <div
                             className="
                 absolute left-0 top-full z-50
@@ -83,9 +233,16 @@ export function Navbar() {
                 bg-white text-black shadow-lg
             "
                         >
-                            <div className="p-4 text-sm text-gray-500">
-                                Arama sonuçları burada görünecek.
-                            </div>
+                            {users.length > 0
+                                ?
+                                loading ? <div>
+                                    {usersList}
+                                    <p>Loading...</p>
+                                </div>
+                                    : <div>{usersList}</div>
+                                : loading && <p>Loading...</p>
+                            }
+
                         </div>
                     )}
                 </div>

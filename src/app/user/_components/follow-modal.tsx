@@ -91,6 +91,14 @@ export function FollowModal({ followModalOpen, setFollowModalOpen, followSwitch,
 
             const data = await res.json()
 
+            if (!res.ok) {
+                throw new Error(
+                    typeof data?.error === "string"
+                        ? data.error
+                        : "Failed to load users."
+                )
+            }
+
             // console.log('searchAfter:', data.searchAfter);
             // console.log('follows:', data.follows);
             // console.log('hasMore:', data.hasMore);
@@ -110,6 +118,12 @@ export function FollowModal({ followModalOpen, setFollowModalOpen, followSwitch,
             setSearchAfter(data.searchAfter)
             setHasMore(data.hasMore)
 
+        } catch (error) {
+            toast.error("Failed to load users.", {
+                description: error instanceof Error
+                    ? error.message
+                    : String(error),
+            })
         } finally {
             setLoading(false)
         }
