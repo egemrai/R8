@@ -1,0 +1,19 @@
+{
+    "policies": [
+        {
+            "vhost": "/",
+            "name": "notification-failures",
+            "pattern": "^notifications[.]create$",
+            "apply-to": "queues",
+            "priority": 0,
+            "definition": {
+                "dead-letter-exchange": "notifications.dead",
+                "dead-letter-routing-key": "notification.failed",
+                "delivery-limit": 3,
+                "delayed-retry-type": "failed",
+                "delayed-retry-min": 5000,
+                "delayed-retry-max": 15000
+            }
+        }
+    ]
+}

@@ -1,5 +1,5 @@
-import { Container } from "@/components/egem-ui/Container"
-import { ForgotPasswordForm } from "@/components/auth/forgot-password-form"
+import { Container } from "@/_components/egem-ui/Container"
+import { ForgotPasswordForm } from "@/_components/auth/forgot-password-form"
 
 interface UserPageProps {
     params: any //Promise<{ role: string }>

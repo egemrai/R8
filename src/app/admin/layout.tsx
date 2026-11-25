@@ -1,4 +1,4 @@
-import { Container } from "@/components/egem-ui/Container"
+import { Container } from "@/_components/egem-ui/Container"
 import style from './admin.module.css'
 import AdminLeftPanel from "@/app/admin/_components/admin-left-panel";
 

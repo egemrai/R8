@@ -1,6 +1,16 @@
 import { auth } from "@/lib/auth"
 import prisma from "@/lib/prisma"
 
+const commentSelect = {
+    id: true,
+    authorId: true,
+    content: true,
+    createdAt: true,
+    parentId: true,
+    postId: true,
+    author: { select: { username: true, image: true } },
+    _count: { select: { replies: true } },
+} as const
 
 export async function GET(req: Request) {
     try {
@@ -8,6 +18,7 @@ export async function GET(req: Request) {
         const postId = searchParams.get('postId')
         const parentId = searchParams.get('parentId')
         const cursor = searchParams.get('cursor')
+        const focusCommentId = searchParams.get('commentId')
 
         if (typeof postId !== "string" || postId.trim() === '') {
             return Response.json(
@@ -20,6 +31,9 @@ export async function GET(req: Request) {
                 { error: 'Invalid cursor.' },
                 { status: 400 }
             )
+        }
+        if (focusCommentId !== null && (!focusCommentId.trim() || focusCommentId.length > 128)) {
+            return Response.json({ error: "Invalid comment ID." }, { status: 400 })
         }
 
         const session = await auth.api.getSession({
@@ -59,24 +73,7 @@ export async function GET(req: Request) {
             cursor: cursor ? { id: cursor } : undefined,
             skip: cursor ? 1 : 0,
             take: take + 1,
-            select: {
-                id: true,
-                content: true,
-                createdAt: true,
-                parentId: true,
-                postId: true,
-                author: {
-                    select: {
-                        username: true,
-                        image: true
-                    }
-                },
-                _count: {
-                    select: {
-                        replies: true,
-                    },
-                },
-            }
+            select: commentSelect,
         })
 
         if (comments.length === 0) {
@@ -91,13 +88,43 @@ export async function GET(req: Request) {
         const responseComments = comments.slice(0, take)
         const responseCursor = hasMore ? (responseComments.at(-1)?.id ?? null) : null
 
+        // Hedef yanıta kadar olan dalı yükle; normal sayfalama cursor'u değişmez.
+        const focusedPath: typeof responseComments = []
+        if (focusCommentId && !cursor && !parentId) {
+            let currentId: string | null = focusCommentId
+
+            while (currentId && focusedPath.length < 4) {
+                const focusedComment: (typeof responseComments)[number] | null = responseComments.find(comment => comment.id === currentId)
+                    ?? await prisma.comment.findFirst({
+                        where: { id: currentId, postId },
+                        select: commentSelect,
+                    })
+
+                if (!focusedComment) break
+                focusedPath.unshift(focusedComment)
+                currentId = focusedComment.parentId
+            }
+
+            if (currentId !== null) focusedPath.length = 0
+
+            const root = focusedPath[0]
+            if (root && !responseComments.some(comment => comment.id === root.id)) {
+                responseComments.unshift(root)
+            }
+        }
+
+        const rootIds = new Set(responseComments.map(comment => comment.id))
+        const commentsToEdit = [
+            ...responseComments,
+            ...focusedPath.filter(comment => !rootIds.has(comment.id)),
+        ]
 
         //CommentReaction kısmı
         const commentReactions = await prisma.commentReaction.groupBy({
             by: ["commentId", "type"],
             where: {
                 commentId: {
-                    in: responseComments.map(comment => comment.id),
+                    in: commentsToEdit.map(comment => comment.id),
                 },
             },
             _count: {
@@ -113,7 +140,7 @@ export async function GET(req: Request) {
         // ]
 
         //map ile commentin son halini hazırlama kısmı
-        const editedResponseComments = responseComments.map(comment => {
+        const editedResponseComments = commentsToEdit.map(comment => {
             let likeCount = 0
             let dislikeCount = 0
             commentReactions.forEach(reaction => {
@@ -137,10 +164,21 @@ export async function GET(req: Request) {
             )
         })
 
+        type CommentNode = (typeof editedResponseComments)[number] & { replies?: CommentNode[] }
+        const commentById = new Map<string, CommentNode>(
+            editedResponseComments.map(comment => [comment.id, comment])
+        )
+
+        for (let index = 0; index < focusedPath.length - 1; index++) {
+            const parent = commentById.get(focusedPath[index].id)
+            const child = commentById.get(focusedPath[index + 1].id)
+            if (parent && child) parent.replies = [child]
+        }
+
         return Response.json(
             {
                 hasMore,
-                responseComments: editedResponseComments,
+                responseComments: responseComments.map(comment => commentById.get(comment.id)),
                 responseCursor
             },
             { status: 200 }

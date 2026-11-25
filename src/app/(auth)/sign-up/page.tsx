@@ -1,5 +1,5 @@
-import { Container } from "@/components/egem-ui/Container"
-import { SignUpForm } from "@/components/auth/sign-up-form"
+import { Container } from "@/_components/egem-ui/Container"
+import { SignUpForm } from "@/_components/auth/sign-up-form"
 import Image from "next/image"
 
 interface UserPageProps {

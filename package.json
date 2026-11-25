@@ -4,7 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev --webpack",
-    "worker:user": "tsx watch src/jobs/workers/user.ts",
+    "worker:user": "tsx watch src/jobs/bullmq/workers/user.ts",
+    "worker:notification": "node --import tsx src/jobs/rabbitmq/workers/notification-outbox.ts",
     "build": "next build",
     "start": "next start",
     "lint": "eslint"
@@ -15,6 +16,7 @@
     "@hookform/resolvers": "^5.2.2",
     "@prisma/adapter-pg": "^7.8.0",
     "@prisma/client": "^7.8.0",
+    "amqplib": "^2.4.0",
     "better-auth": "^1.6.16",
     "bullmq": "^5.80.1",
     "class-variance-authority": "^0.7.1",
@@ -40,6 +42,7 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
+    "@types/amqplib": "^0.10.8",
     "@types/node": "^20.19.43",
     "@types/pg": "^8.20.0",
     "@types/react": "^19",

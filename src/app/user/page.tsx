@@ -1,10 +1,10 @@
 
-import { Container } from "@/components/egem-ui/Container"
-
+import { Container } from "@/_components/egem-ui/Container"
 import { auth } from "@/lib/auth"
 import { headers } from "next/headers"
 import prisma from "@/lib/prisma"
 import { ProfileClient } from "./_components/profile-Client"
+import { UserPosts } from "./_components/user-posts"
 
 export default async function UserProfilePage({
     searchParams,
@@ -53,7 +53,31 @@ export default async function UserProfilePage({
             }, include: {
                 followers: true,
                 following: true,
-                posts: true,
+                posts: {
+                    where: {
+                        // Görseli olan gönderileri getir.
+                        mergedImage: {
+                            isNot: null,
+                        },
+                        // Gizli gönderileri yalnızca sahibi görebilir.
+                        OR: [
+                            { visibility: "public" },
+                            ...(session ? [{ authorId: session.user.id }] : []),
+                        ],
+                    },
+                    orderBy: [
+                        { createdAt: "desc" },
+                        { id: "desc" },
+                    ],
+                    select: {
+                        id: true,
+                        mergedImage: {
+                            select: {
+                                publicId: true,
+                            },
+                        },
+                    },
+                },
             },
         })
         // console.log('jsonRes:', user)
@@ -70,20 +94,29 @@ export default async function UserProfilePage({
 
     return (
         <Container>
-            {user ?
-                <>
-                    <ProfileClient
-                        user={user}
-                        username={username!}
-                        session={session}
-                        initialIsFollowing={isFollowing} />
+            <main className="flex h-[calc(100dvh-65px)] min-h-0 w-full flex-col gap-4 py-4">
+                {user ? (
+                    <>
+                        {/* Profil alanı kendi içeriği kadar yükseklik kaplar. */}
+                        <div className="shrink-0">
+                            <ProfileClient
+                                key={user.id}
+                                user={user}
+                                username={username!}
+                                session={session}
+                                initialIsFollowing={isFollowing}
+                            />
+                        </div>
 
-                </>
-                : <h1>User Not found</h1>
-            }
-
-
-
+                        {/* Profilin altında kalan alanı doldurur. */}
+                        <div className="min-h-0 flex-1">
+                            <UserPosts posts={user.posts} />
+                        </div>
+                    </>
+                ) : (
+                    <h1>User Not found</h1>
+                )}
+            </main>
         </Container>
 
     )

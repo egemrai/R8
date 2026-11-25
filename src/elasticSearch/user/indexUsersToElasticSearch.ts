@@ -2,7 +2,7 @@
 import { elasticSearchClient } from "@/lib/elasticSearch"
 import prisma from "@/lib/prisma"
 import { ensureUsersIndex } from "@/elasticSearch/user/ensureİndex"
-import { setElasticSearchSyncAtUserDB } from "@/jobs/producers/user"
+import { setElasticSearchSyncAtUserDB } from "@/jobs/bullmq/producers/user"
 
 export interface User {  //ayar çek
   id: string

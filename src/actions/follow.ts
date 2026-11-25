@@ -1,6 +1,6 @@
 "use server"
 
-import { deleteFollowJob, indexFollowJob } from "@/jobs/producers/follow"
+import { deleteFollowJob, indexFollowJob } from "@/jobs/bullmq/producers/follow"
 import { auth } from "@/lib/auth"
 import prisma from "@/lib/prisma"
 import { headers } from "next/headers"

@@ -23,6 +23,9 @@ console-log-data/
 # production
 /build
 
+# generated documents and previews
+/outputs/
+
 # misc
 .DS_Store
 *.pem

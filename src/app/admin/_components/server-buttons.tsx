@@ -1,14 +1,14 @@
 'use client'
 
-import { Button } from "@/components/ui/button"
+import { Button } from "@/_components/ui/button"
 import { useState } from "react";
 import { toast } from "sonner"
 import { deleteFollowFromElasticSearchAction, deleteFollowsFromElasticSearchAction, deleteUsersFromElasticSearchAction, getAllFollowsFromElasticSearchAction, getAllUsersFromElasticSearchAction, indexFollowsToElasticSearchAction, indexUsersToElasticSearchAction } from "../actions/server-buttons"
 import { Controller, useForm } from "react-hook-form";
-import { Field, FieldError, FieldGroup } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
+import { Field, FieldError, FieldGroup } from "@/_components/ui/field";
+import { Input } from "@/_components/ui/input";
+import { Textarea } from "@/_components/ui/textarea";
+import { Label } from "@/_components/ui/label";
 import { DeleteFollowFromElasticSearchParams } from "@/utils/types/elasticSearch";
 
 interface IndexUsersToElasticSearchActionResult {

@@ -3,7 +3,7 @@ import prisma from "@/lib/prisma"
 import { headers } from "next/headers"
 
 import { v2 as cloudinary, type UploadApiResponse } from "cloudinary"
-import { deleteUnusedCloudinaryImage } from "@/jobs/producers/user"
+import { deleteUnusedCloudinaryImage } from "@/jobs/bullmq/producers/user"
 
 cloudinary.config({
     cloud_name: process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME,

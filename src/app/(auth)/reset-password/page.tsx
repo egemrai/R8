@@ -1,5 +1,5 @@
-import { ResetPasswordForm } from "@/components/auth/reset-password-form"
-import { Container } from "@/components/egem-ui/Container"
+import { ResetPasswordForm } from "@/_components/auth/reset-password-form"
+import { Container } from "@/_components/egem-ui/Container"
 import { Suspense } from "react"
 
 interface UserPageProps {

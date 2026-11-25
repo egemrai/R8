@@ -68,6 +68,7 @@ model User {
 
   commentReactions CommentReaction[]   // Kullanıcının yorumlara verdiği like/dislike kayıtları.
 
+  @@index([role])
 }
 
 model Session {
@@ -106,6 +107,7 @@ model Post {
   authorId  String
   author    User    @relation(fields: [authorId], references: [id])
   
+  @@index([authorId, createdAt(sort: Desc), id(sort: Desc)])
 }
 
 // İlk slaytta gösterilecek tek birleşmiş görseli tutar.
@@ -144,6 +146,21 @@ model PostImage {
   post   Post @relation(fields: [postId], references: [id], onDelete: Cascade)  // Gönderi silinince bu fotoğrafın veritabanı kaydı da silinir.
 
   @@unique([postId, position])   // Aynı gönderide iki fotoğrafın aynı sırayı almasını engeller.
+}
+
+
+model NotificationOutbox {
+  id            String    @id @default(uuid())
+  payload       Json
+  createdAt     DateTime  @default(now())
+  publishedAt   DateTime?
+  nextAttemptAt DateTime  @default(now())
+  attempts      Int       @default(0)
+  lastError     String?
+  lockedUntil   DateTime?
+  lockToken     String?
+
+  @@index([publishedAt, nextAttemptAt])
 }
 
 // Kullanıcının bir fotoğrafa verdiği puanı tutar.

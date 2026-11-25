@@ -1,6 +1,6 @@
 'use client'
 
-import { Card, CardContent, CardHeader } from "@/components/ui/card"
+import { Card, CardContent, CardHeader } from "@/_components/ui/card"
 import { useState } from "react"
 import { UserCldImage } from "./cld-image"
 import Image from "next/image"

@@ -9,6 +9,10 @@ const nextConfig: NextConfig = {
         source: "/api/payment/:path*",
         destination: `${process.env.API_GATEWAY_URL}/api/payment/:path*`,
       },
+      {
+        source: "/api/notifications/:path*",
+        destination: `${process.env.API_GATEWAY_URL}/api/notifications/:path*`,
+      },
     ]
   },
 };

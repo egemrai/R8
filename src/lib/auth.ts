@@ -6,7 +6,7 @@ import prisma from "./prisma"
 import { nextCookies } from "better-auth/next-js"
 import { username } from "better-auth/plugins"
 import { headers } from "next/headers"
-import { indexUserJob } from "@/jobs/producers/user"
+import { indexUserJob } from "@/jobs/bullmq/producers/user"
 
 export const auth = betterAuth({
     database: prismaAdapter(prisma, {
@@ -66,17 +66,20 @@ export const auth = betterAuth({
                         throw new Error('databaseHook session create before -> session.userId missing')
                     }
 
-                    // Query existing sessions for this user
-                    const existingSessions = await ctx?.context.adapter.findMany({
-                        model: "session",
-                        where: [{ field: "userId", value: session.userId }]
-                    })
-
-                    if (!existingSessions) {
-                        throw new Error('databaseHook session create before -> existingSessions missing')
+                    if (!ctx) {
+                        throw new Error("Session context is missing.")
                     }
 
-                    if (existingSessions.length >= MAX_SESSIONS) {
+                    // Yalnızca süresi dolmamış oturumları sayar.
+                    const activeSessionCount = await ctx.context.adapter.count({
+                        model: "session",
+                        where: [
+                            { field: "userId", value: session.userId },
+                            { field: "expiresAt", operator: "gt", value: new Date() },
+                        ],
+                    })
+
+                    if (activeSessionCount >= MAX_SESSIONS) {
                         throw new APIError("BAD_REQUEST", {
                             message: "Session limit reached",
                         })

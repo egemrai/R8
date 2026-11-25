@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 import Link from "next/link"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/_components/ui/button"
 import { toast } from "sonner"
 
 type Payment = {

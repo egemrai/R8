@@ -1,23 +1,14 @@
-import { Container } from "@/components/egem-ui/Container"
-import { Post } from "@/components/post/post"
-import { Button } from "@/components/ui/button"
-import Image from "next/image"
+import HomeFeed from "@/_components/home-feed"
 
 export default function Home() {
   return (
-
-    <Container className={'grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-6'}> {/*ekran büyük olursa 2-1 grid, küçülürse 1 grid*/}
-
-
-      <div className=" p-4">
-        <Post />
+    <main className="grid w-full min-w-0 grid-cols-1 gap-6 px-4 py-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,42rem)_minmax(0,1fr)] lg:px-6">
+      <div className="min-w-0 lg:col-start-2">
+        <HomeFeed />
       </div>
-      <div className="bg-primary-400 text-white p-4 hidden lg:block"> {/*ekran büyük olursa mesajlar block, küçük olursa hidden*/}
-        messages egew
-      </div>
-
-    </Container >
+      <aside aria-label="Messages" className="hidden min-w-0 self-start rounded-xl border p-4 lg:col-start-3 lg:block">
+        <p>TODO chat</p>
+      </aside>
+    </main>
   )
 }
-
-// tailwind.config.ts

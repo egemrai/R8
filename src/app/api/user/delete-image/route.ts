@@ -2,7 +2,7 @@ import { auth } from "@/lib/auth"
 import { headers } from "next/headers"
 import { v2 as cloudinary } from "cloudinary"
 import prisma from "@/lib/prisma"
-import { deleteUserImageFromDB } from "@/jobs/producers/user"
+import { deleteUserImageFromDB } from "@/jobs/bullmq/producers/user"
 
 cloudinary.config({
     cloud_name: process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME,

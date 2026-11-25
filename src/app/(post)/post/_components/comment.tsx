@@ -2,9 +2,16 @@
 
 import { Dispatch, SetStateAction, useEffect, useId, useRef, useState } from "react"
 import Image from "next/image"
+import Link from "next/link"
 import { CldImage } from "next-cloudinary"
-import { ChevronDown, ThumbsDown, ThumbsUp, UserRound } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import { ChevronDown, MoreHorizontal, ThumbsDown, ThumbsUp, Trash2, UserRound } from "lucide-react"
+import { Button } from "@/_components/ui/button"
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from "@/_components/ui/dropdown-menu"
 import { getProfileImageSource } from "@/utils/user-image-letter"
 import { toast } from "sonner"
 
@@ -15,6 +22,7 @@ interface CommentUser {
 
 export interface CommentData {
     id: string
+    authorId: string
     author: CommentUser
     postId: string
     content: string
@@ -27,11 +35,13 @@ export interface CommentData {
 }
 
 interface CommentProps {
+    focusCommentId?: string
     comment: CommentData
     setComments: Dispatch<SetStateAction<CommentData[]>>
-    currentUser?: CommentUser | null
+    currentUser?: (CommentUser & { id: string }) | null
     depth?: number
     postId: string
+    onCommentCountChange?: (count: number) => void
 }
 
 function getTimeLabel(createdAt: string) {
@@ -67,7 +77,9 @@ export default function Comment({
     setComments,
     currentUser,
     depth = 0,
-    postId
+    postId,
+    onCommentCountChange,
+    focusCommentId,
 }: CommentProps) {
     const contentId = useId()
     const replyInputId = useId()
@@ -79,7 +91,9 @@ export default function Comment({
     const [replyContent, setReplyContent] = useState("")
     const [isSubmitting, setIsSubmitting] = useState(false)
 
-    const [repliesOpen, setRepliesOpen] = useState(false)
+    const [repliesOpen, setRepliesOpen] = useState(
+        () => Boolean(focusCommentId && comment.replies?.length)
+    )
     const repliesId = useId()
     const replies = comment.replies ?? []
 
@@ -87,6 +101,9 @@ export default function Comment({
     const [repliesCursor, setRepliesCursor] = useState<string | null>(null)
     const [hasMoreReplies, setHasMoreReplies] = useState(true)
     const [repliesLoaded, setRepliesLoaded] = useState(false)
+
+    const [isReplyDeleting, setIsReplyDeleting] = useState(false)
+
 
 
     const repliesContent = replies.length > 0 && (depth >= 3 || repliesOpen) && (
@@ -99,91 +116,13 @@ export default function Comment({
                     depth={depth + 1}
                     currentUser={currentUser}
                     postId={postId}
+                    onCommentCountChange={onCommentCountChange}
+                    focusCommentId={focusCommentId}
                 />
             ))}
         </div>
     )
 
-    const submitReply = async () => {
-        const content = replyContent.trim()
-        if (!content || isSubmitting) return
-        setIsSubmitting(true)
-        try {
-            const response = await fetch(`/api/comment/create-comment`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                    postId: postId,
-                    content: replyContent,
-                    parentId: depth > 2 ? comment.parentId : comment.id
-                })
-            })
-
-            if (!response.ok) {
-                const data = await response.json().catch(() => null)
-
-                throw new Error(
-                    typeof data?.error === "string"
-                        ? data.error
-                        : "Failed to submit reply."
-                )
-            }
-
-            const data = await response.json()
-
-            //reply create'leyince yorumun reply sayısı 1 arttığı için replyCount da +1
-            const updateRepliesRecursiveForCreate = (comment: CommentData[], submitedReply: any, id: any) => {
-                const response: any = comment.map((comment: any) => {
-                    if (comment.id === id) {
-                        return (
-                            {
-                                ...comment,
-                                replies: [submitedReply, ...(comment.replies ?? [])],
-                                replyCount: comment.replyCount + 1
-                            }
-                        )
-                    }
-                    if (!comment.replies || comment.replies.length === 0) {
-                        return comment
-                    }
-                    return (
-                        {
-                            ...comment,
-                            replies: updateRepliesRecursiveForCreate(comment.replies, submitedReply, id)
-                        }
-                    )
-                })
-                return (
-                    response
-                )
-            }
-
-            setComments(prev => updateRepliesRecursiveForCreate(prev, data, data.parentId))
-
-            if (depth < 3) {
-                setRepliesOpen(true)
-
-                // İlk sayfa yüklenmediyse cevapları, cursor ve hasMore bilgisini çek.
-                if (!repliesLoaded) {
-                    void fetchReplies()
-                }
-            }
-
-            setReplyContent("")
-            setReplyOpen(false)
-            toast.success("Reply submitted.")
-        } catch (error) {
-            toast.error("Failed to send reply.", {
-                description: error instanceof Error
-                    ? error.message
-                    : String(error),
-            })
-        } finally {
-            setIsSubmitting(false)
-        }
-    }
 
     async function fetchReplies() {
         if (isRepliesFetching || !hasMoreReplies) return
@@ -209,9 +148,9 @@ export default function Comment({
 
             const data = await response.json()
 
-            const updateRepliesRecursiveForFetch = (comment: CommentData[], fetchedReplies: any, id: any) => {
-                const response: any = comment.map((comment: any) => {
-                    if (comment.id === id) {
+            const updateRepliesRecursiveForFetch = (currentComments: CommentData[], fetchedReplies: CommentData[], parentCommentId: any) => {
+                const response: any = currentComments.map((comment: any) => {
+                    if (comment.id === parentCommentId) {
                         const existingReplies: CommentData[] = comment.replies ?? []
                         // Mevcut cevaplarla aynı ID'ye sahip olanları gelen listeden çıkar.
                         const newReplies = fetchedReplies.filter(
@@ -230,7 +169,7 @@ export default function Comment({
                     return (
                         {
                             ...comment,
-                            replies: updateRepliesRecursiveForFetch(comment.replies, fetchedReplies, id)
+                            replies: updateRepliesRecursiveForFetch(comment.replies, fetchedReplies, parentCommentId)
                         }
                     )
                 })
@@ -257,6 +196,167 @@ export default function Comment({
         }
     }
 
+    const submitReply = async () => {
+        const content = replyContent.trim()
+        if (!content || isSubmitting) return
+        setIsSubmitting(true)
+        try {
+            const response = await fetch(`/api/comment/create-comment`, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    postId: postId,
+                    content: replyContent,
+                    parentId: depth > 2 ? comment.parentId : comment.id,
+                    replyToCommentId: comment.id,
+                })
+            })
+
+            if (!response.ok) {
+                const data = await response.json().catch(() => null)
+
+                throw new Error(
+                    typeof data?.error === "string"
+                        ? data.error
+                        : "Failed to submit reply."
+                )
+            }
+
+            const data = await response.json()
+
+            //reply create'leyince yorumun reply sayısı 1 arttığı için replyCount da +1
+            const updateRepliesRecursiveForCreate = (currentComments: CommentData[], submitedReply: CommentData, parentCommentId: string) => {
+                const response: any = currentComments.map((comment: any) => {
+                    if (comment.id === parentCommentId) {
+                        return (
+                            {
+                                ...comment,
+                                replies: [submitedReply, ...(comment.replies ?? [])],
+                                replyCount: comment.replyCount + 1
+                            }
+                        )
+                    }
+                    if (!comment.replies || comment.replies.length === 0) {
+                        return comment
+                    }
+                    return (
+                        {
+                            ...comment,
+                            replies: updateRepliesRecursiveForCreate(comment.replies, submitedReply, parentCommentId)
+                        }
+                    )
+                })
+                return (
+                    response
+                )
+            }
+
+            setComments(prev => updateRepliesRecursiveForCreate(prev, data, data.parentId))
+            onCommentCountChange?.(data.commentCount)
+
+            if (depth < 3) {
+                setRepliesOpen(true)
+
+                // İlk sayfa yüklenmediyse cevapları, cursor ve hasMore bilgisini çek.
+                if (!repliesLoaded) {
+                    void fetchReplies()
+                }
+            }
+
+            setReplyContent("")
+            setReplyOpen(false)
+            toast.success("Reply submitted.")
+        } catch (error) {
+            toast.error("Failed to send reply.", {
+                description: error instanceof Error
+                    ? error.message
+                    : String(error),
+            })
+        } finally {
+            setIsSubmitting(false)
+        }
+    }
+
+    const deleteComment = async () => {
+        if (isReplyDeleting || isSubmitting) return
+        setIsReplyDeleting(true)
+
+        try {
+            const response = await fetch(`/api/comment/delete-comment`, {
+                method: 'DELETE',
+                headers: {
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({
+                    postId: postId,
+                    commentId: comment.id
+                })
+            })
+
+            if (!response.ok) {
+                const data = await response.json().catch(() => null)
+
+                throw new Error(
+                    typeof data?.error === "string"
+                        ? data.error
+                        : "Failed to delete reply."
+                )
+            }
+
+            const data = await response.json()
+
+            const updateRepliesRecursiveForDelete = (currentComments: CommentData[], deletingCommentId: string): CommentData[] => {
+
+                const filteredCurrentComments = currentComments.filter(comment => {
+
+                    return (
+                        comment.id !== deletingCommentId
+                    )
+                })
+
+                if (filteredCurrentComments.length === 0) return []
+                const response: CommentData[] = filteredCurrentComments.map((comment: CommentData) => {
+                    if (currentComments.length !== filteredCurrentComments.length) {
+                        return comment
+                    }
+                    //replies içindeyse silincek yorum -> parent replyCount şimdiden azaltıyorum -> reply içinde uğraştırmasın
+                    if (comment.replies && comment.replies.length > 0 && comment.replies.some((comment: CommentData) => comment.id === deletingCommentId))
+                        return {
+                            ...comment,
+                            replyCount: Math.max(0, comment.replyCount - 1),
+                            replies: updateRepliesRecursiveForDelete(comment.replies, deletingCommentId)
+                        }
+
+                    if (!comment.replies || comment.replies.length === 0) {
+                        return comment
+                    }
+                    return (
+                        {
+                            ...comment,
+                            replies: updateRepliesRecursiveForDelete(comment.replies, deletingCommentId)
+                        }
+                    )
+                })
+                return response
+            }
+
+            setComments(prev => updateRepliesRecursiveForDelete(prev, comment.id))
+            onCommentCountChange?.(data.commentCount)
+
+            toast.success("Comment deleted.")
+        } catch (error) {
+            toast.error("Failed to delete reply.", {
+                description: error instanceof Error
+                    ? error.message
+                    : String(error),
+            })
+        } finally {
+            setIsReplyDeleting(false)
+        }
+    }
+
 
     useEffect(() => {
         const element = contentRef.current
@@ -276,7 +376,7 @@ export default function Comment({
     }, [comment.content])
 
     return (
-        <div className="grid min-w-0 grid-cols-[24px_minmax(0,1fr)] items-start gap-x-2  text-black">
+        <div id={`post-comment-${comment.id}`} className="grid min-w-0 grid-cols-[24px_minmax(0,1fr)] items-start gap-x-2  text-black">
             <div className="relative size-6">
                 {comment.parentId && (
                     <div
@@ -286,7 +386,10 @@ export default function Comment({
                         {/* pp çentik */}
                     </div>
                 )}
-                <div className="h-full w-full overflow-hidden rounded-full">
+                <Link
+                    href={`/user?username=${encodeURIComponent(comment.author.username)}`}
+                    className="block h-full w-full overflow-hidden rounded-full"
+                >
                     {comment.author.image ? (
                         <CldImage
                             src={comment.author.image}
@@ -305,7 +408,7 @@ export default function Comment({
                             className="h-full w-full object-cover"
                         />
                     )}
-                </div>
+                </Link>
 
             </div>
 
@@ -317,18 +420,48 @@ export default function Comment({
                         className="pointer-events-none absolute -left-[20px] top-[26px] bottom-[16px] w-[20px] rounded-bl-xl border-b border-l border-zinc-400"
                     />
                 )}
-                <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-                    <span className="text-sm font-semibold">
-                        @{comment.author.username}
-                    </span>
+                <div className="flex min-w-0 items-center gap-2">
+                    <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+                        <Link
+                            href={`/user?username=${encodeURIComponent(comment.author.username)}`}
+                            className="text-sm font-semibold"
+                        >
+                            @{comment.author.username}
+                        </Link>
 
-                    <time
-                        dateTime={comment.createdAt}
-                        title={new Date(comment.createdAt).toLocaleString()}
-                        className="text-xs text-zinc-500"
-                    >
-                        {getTimeLabel(comment.createdAt)}
-                    </time>
+                        <time
+                            dateTime={comment.createdAt}
+                            title={new Date(comment.createdAt).toLocaleString()}
+                            className="text-xs text-zinc-500"
+                        >
+                            {getTimeLabel(comment.createdAt)}
+                        </time>
+                    </div>
+                    {currentUser && comment.authorId === currentUser.id && (
+                        <div className="ml-auto shrink-0">
+                            <DropdownMenu modal={false}>
+                                <DropdownMenuTrigger asChild>
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon-xs"
+                                        aria-label="Comment options"
+                                    >
+                                        <MoreHorizontal size={16} />
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end" className="w-40">
+                                    <DropdownMenuItem variant="destructive"
+                                        disabled={isReplyDeleting || isSubmitting}
+                                        onSelect={() => void deleteComment()}
+                                    >
+                                        <Trash2 size={16} />
+                                        {isReplyDeleting ? "Deleting..." : "Delete Comment"}
+                                    </DropdownMenuItem>
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        </div>
+                    )}
                 </div>
                 <div className="relative mt-1">
                     <p
@@ -403,7 +536,7 @@ export default function Comment({
 
                 {replyOpen && (
                     <div className="mt-3">
-                        <div className="flex items-start gap-2">
+                        <div className="grid grid-cols-[20px_minmax(0,1fr)] items-center gap-x-2">
                             <div className="size-5 shrink-0 overflow-hidden rounded-full">
                                 {currentUser?.image ? (
                                     <CldImage
@@ -430,7 +563,7 @@ export default function Comment({
                                 )}
                             </div>
 
-                            <div className="min-w-0 flex-1">
+                            <div className="min-w-0">
                                 <label
                                     htmlFor={replyInputId}
                                     className="sr-only"
@@ -459,31 +592,31 @@ export default function Comment({
                                     }}
                                     className="block max-h-[138px] w-full resize-none overflow-y-auto rounded-md border border-zinc-300 p-2 text-sm leading-5 outline-none focus:border-blue-500 disabled:opacity-50"
                                 />
+                            </div>
 
-                                <div className="mt-2 flex justify-end gap-2">
-                                    <Button
-                                        type="button"
-                                        variant="ghost"
-                                        disabled={isSubmitting}
-                                        onClick={() => {
-                                            setReplyOpen(false)
-                                            setReplyContent("")
-                                        }}
-                                    >
-                                        Cancel
-                                    </Button>
+                            <div className="col-start-2 mt-2 flex justify-end gap-2">
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    disabled={isSubmitting}
+                                    onClick={() => {
+                                        setReplyOpen(false)
+                                        setReplyContent("")
+                                    }}
+                                >
+                                    Cancel
+                                </Button>
 
-                                    <Button
-                                        type="button"
-                                        onClick={submitReply}
-                                        disabled={
-                                            !replyContent.trim() ||
-                                            isSubmitting
-                                        }
-                                    >
-                                        {isSubmitting ? "Sending..." : "Reply"}
-                                    </Button>
-                                </div>
+                                <Button
+                                    type="button"
+                                    onClick={submitReply}
+                                    disabled={
+                                        !replyContent.trim() ||
+                                        isSubmitting
+                                    }
+                                >
+                                    {isSubmitting ? "Sending..." : "Reply"}
+                                </Button>
                             </div>
                         </div>
                     </div>
@@ -492,7 +625,8 @@ export default function Comment({
                 {/* Çocuk yorum bir sütun içeriden başlar */}
                 {depth < 3 && repliesContent}
 
-                {depth < 3 && repliesOpen && repliesLoaded && hasMoreReplies && (
+                {depth < 3 && repliesOpen && hasMoreReplies &&
+                    (repliesLoaded || (Boolean(focusCommentId) && replies.length < comment.replyCount)) && (
                     <div className="mt-2">
                         <Button
                             type="button"

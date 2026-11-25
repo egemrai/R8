@@ -4,14 +4,20 @@ import { auth } from "@/lib/auth"
 import prisma from "@/lib/prisma"
 import PostCard, { type PostCardData } from "./_components/post-card"
 
+import { getPostRaterCounts } from "@/lib/post/get-rater-counts"
+
 interface PostPageProps {
     searchParams: Promise<{
         postId?: string | string[]
+        commentId?: string | string[]
     }>
 }
 
 export default async function PostPage({ searchParams }: PostPageProps) {
-    const { postId } = await searchParams
+    const { postId, commentId } = await searchParams
+    const focusCommentId = typeof commentId === "string" && commentId.trim() && commentId.length <= 128
+        ? commentId
+        : undefined
 
     if (typeof postId !== "string" || !postId.trim()) {
         notFound()
@@ -34,8 +40,12 @@ export default async function PostPage({ searchParams }: PostPageProps) {
         },
         select: {
             id: true,
+            authorId: true,
             content: true,
             direction: true,
+            _count: {
+                select: { comments: true },
+            },
             author: {
                 select: {
                     username: true,
@@ -113,11 +123,15 @@ export default async function PostPage({ searchParams }: PostPageProps) {
         ])
     )
 
+    const raterCounts = await getPostRaterCounts([post.id])
+
     const postData: PostCardData = {
         id: post.id,
         content: post.content,
         direction: post.direction,
         author: post.author,
+        raterCount: raterCounts.get(post.id) ?? 0,
+        commentCount: post._count.comments,
         mergedImage: post.mergedImage,
         images: post.images.map(image => ({
             ...image,
@@ -129,10 +143,13 @@ export default async function PostPage({ searchParams }: PostPageProps) {
     return (
         <main className="px-4 py-4">
             <PostCard
-                key={post.id}
+                key={`${post.id}:${focusCommentId ?? ""}`}
+                focusCommentId={focusCommentId}
                 post={postData}
                 canRate={Boolean(userId)}
+                isOwner={post.authorId === userId}
                 currentUser={session ? {
+                    id: session.user.id,
                     username: session.user.username,
                     image: session.user.image ?? null,
                 } : null}

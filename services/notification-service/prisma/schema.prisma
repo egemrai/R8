@@ -1,0 +1,41 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum NotificationType {
+  comment_created
+  comment_liked
+  comment_disliked
+  reply_created
+  reply_liked
+  reply_disliked
+  rating
+}
+
+enum NotificationTargetType {
+  post
+  comment
+  conversation
+}
+
+model Notification {
+  id         String                 @id @default(cuid())
+  type       NotificationType
+  targetType NotificationTargetType
+  targetId   String
+  readAt     DateTime?
+
+  senderId   String?
+  receiverId String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([receiverId, createdAt(sort: Desc), id(sort: Desc)])
+  @@index([receiverId, readAt])
+}

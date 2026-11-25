@@ -2,14 +2,24 @@
 
 import { useEffect, useRef, useState } from "react"
 import { useRouter } from "next/navigation"
-import { ChevronLeft, ChevronRight } from "lucide-react"
-import { Button } from "@/components/ui/button"
+import {
+    ChevronLeft, ChevronRight, LoaderCircle, MessageCircle, MoreHorizontal, Share2, Star, Trash2
+} from "lucide-react"
+import { Button } from "@/_components/ui/button"
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from "@/_components/ui/dropdown-menu"
 import { toast } from "sonner"
 import { CldImage } from "next-cloudinary"
 import Image from "next/image"
+import Link from "next/link"
 import { getProfileImageSource } from "@/utils/user-image-letter"
 import Comment, { CommentData } from "./comment"
 import { useInfiniteScroll } from "@/hooks/useInfiniteScroll"
+
 
 type ScoreLocation =
     | "topLeft"
@@ -27,6 +37,8 @@ export interface PostCardData {
     id: string
     content: string | null
     direction: "horizontal" | "vertical"
+    raterCount: number
+    commentCount: number
     author: {
         username: string
         image: string | null
@@ -43,9 +55,12 @@ export interface PostCardData {
 }
 
 interface PostCardProps {
+    focusCommentId?: string
     post: PostCardData
     canRate: boolean
+    isOwner: boolean
     currentUser: {
+        id: string
         username: string
         image: string | null
     } | null
@@ -60,18 +75,21 @@ const scoreLocations: Record<ScoreLocation, string> = {
 
 const scoreOptions = [1, 2, 3, 4, 5, 6, 7, 8]
 
-export default function PostCard({ post, canRate, currentUser }: PostCardProps) {
+export default function PostCard({ post, canRate, isOwner, currentUser, focusCommentId }: PostCardProps) {
     const router = useRouter()
     const carouselRef = useRef<HTMLDivElement>(null)
+    const focusedCommentRef = useRef<string | null>(null)
 
     const [activeSlide, setActiveSlide] = useState(0)
     const [isRateSubmitting, setIsRateSubmitting] = useState(false)
+    const [isDeleting, setIsDeleting] = useState(false)
 
     const [isCommentSubmitting, setIsCommentSubmitting] = useState(false)
     const [commentContent, setCommentContent] = useState<string>('')
 
     const [isCommentFetching, setIsCommentFetching] = useState(false)
     const [comments, setComments] = useState<CommentData[]>([])
+    const [commentCount, setCommentCount] = useState(post.commentCount)
     const [commentCursor, setCommentCursor] = useState<string | null>(null)
     const [hasMoreComments, setHasMoreComments] = useState(true)
 
@@ -161,6 +179,38 @@ export default function PostCard({ post, canRate, currentUser }: PostCardProps) 
         }
     }
 
+    async function deletePost() {
+        if (!isOwner || isDeleting) return
+
+        setIsDeleting(true)
+        try {
+            const response = await fetch("/api/post/delete-post", {
+                method: "DELETE",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ postId: post.id }),
+            })
+
+            if (!response.ok) {
+                const data = await response.json().catch(() => null)
+                throw new Error(
+                    typeof data?.error === "string"
+                        ? data.error
+                        : "Failed to delete post."
+                )
+            }
+
+            toast.success("Post deleted.")
+            router.replace(`/user?username=${encodeURIComponent(post.author.username)}`)
+            router.refresh()
+        } catch (error) {
+            toast.error("Failed to delete post.", {
+                description: error instanceof Error ? error.message : String(error),
+            })
+        } finally {
+            setIsDeleting(false)
+        }
+    }
+
     async function submitComment() {
         if (isCommentSubmitting) return
         if (!commentContent.trim()) return
@@ -191,6 +241,7 @@ export default function PostCard({ post, canRate, currentUser }: PostCardProps) 
             const comment = await response.json()
 
             setComments(prev => [comment, ...prev])
+            setCommentCount(comment.commentCount)
 
             toast.success("Comment submitted.")
             setCommentContent("")
@@ -216,7 +267,9 @@ export default function PostCard({ post, canRate, currentUser }: PostCardProps) 
             if (commentCursor) {
                 response = await fetch(`/api/comment/fetch-comments?postId=${post.id}&cursor=${commentCursor}`,)
             } else {
-                response = await fetch(`/api/comment/fetch-comments?postId=${post.id}`,)
+                const params = new URLSearchParams({ postId: post.id })
+                if (focusCommentId) params.set("commentId", focusCommentId)
+                response = await fetch(`/api/comment/fetch-comments?${params}`,)
 
             }
 
@@ -257,6 +310,18 @@ export default function PostCard({ post, canRate, currentUser }: PostCardProps) 
         }
     }
 
+    async function sharePost() {
+        try {
+            const url = new URL("/post", window.location.origin)
+            url.searchParams.set("postId", post.id)
+
+            await navigator.clipboard.writeText(url.href)
+            toast.success("URL copied.")
+        } catch {
+            toast.error("Failed to copy URL.")
+        }
+    }
+
     const commentsList = comments.map(comment => {
 
         return (
@@ -265,6 +330,8 @@ export default function PostCard({ post, canRate, currentUser }: PostCardProps) 
                 comment={comment}
                 setComments={setComments}
                 currentUser={currentUser}
+                onCommentCountChange={setCommentCount}
+                focusCommentId={focusCommentId}
                 postId={post.id} />
         )
     })
@@ -280,62 +347,16 @@ export default function PostCard({ post, canRate, currentUser }: PostCardProps) 
 
     }, [post.id])
 
-    const testComment = {
-        id: "test-comment",
-        author: {
-            username: "egem",
-        },
-        content: "Buraya dört satırı aşan bir test yorumu yazabilirsin.weqwe waefwawefqeqw fawefwaef \n \n \n \n ege",
-        createdAt: "2026-11-06T10:00:00Z",
-        likeCount: 4,
-        dislikeCount: 2,
-        parent: null,
-        replies: [{
-            id: "test-comment",
-            author: {
-                username: "egem",
-            },
-            content: "Buraya dört satırı aşan bir test yorumu yazabilirsin.weqwe waefwawefqeqw fawefwaef \n \n \n \n ege",
-            createdAt: "2026-11-06T10:00:00Z",
-            likeCount: 4,
-            dislikeCount: 2,
-            parent: { id: 'test-comment2' },
-            replies: [{
-                id: "test-comment",
-                author: {
-                    username: "egem",
-                },
-                content: "Buraya dört satırı aşan bir test yorumu yazabilirsin.weqwe waefwawefqeqw fawefwaef \n \n \n \n ege",
-                createdAt: "2026-11-06T10:00:00Z",
-                likeCount: 4,
-                dislikeCount: 2,
-                parent: { id: 'test-comment2' },
-                replies: [{
-                    id: "test-comment",
-                    author: {
-                        username: "egem",
-                    },
-                    content: "Buraya dört satırı aşan bir test yorumu yazabilirsin.weqwe waefwawefqeqw fawefwaef \n \n \n \n ege",
-                    createdAt: "2026-11-06T10:00:00Z",
-                    likeCount: 4,
-                    dislikeCount: 2,
-                    parent: { id: 'test-comment2' },
-                    replies: [{
-                        id: "test-comment",
-                        author: {
-                            username: "egem",
-                        },
-                        content: "Buraya dört satırı aşan bir test yorumu yazabilirsin.weqwe waefwawefqeqw fawefwaef \n \n \n \n ege",
-                        createdAt: "2026-11-06T10:00:00Z",
-                        likeCount: 4,
-                        dislikeCount: 2,
-                        parent: { id: 'test-comment2' },
-                        replies: []
-                    }]
-                }]
-            }]
-        }]
-    }
+    useEffect(() => {
+        if (!focusCommentId || focusedCommentRef.current === focusCommentId) return
+        const element = document.getElementById(`post-comment-${focusCommentId}`)
+        if (!element) return
+
+        element.scrollIntoView({ block: "nearest", behavior: "auto" })
+        focusedCommentRef.current = focusCommentId
+    }, [comments, focusCommentId])
+
+
 
     return (
         <article className="mx-auto grid  w-full max-w-4xl grid-cols-1 md:grid-cols-2 overflow-hidden rounded-xl border bg-background">
@@ -366,7 +387,7 @@ export default function PostCard({ post, canRate, currentUser }: PostCardProps) 
                             )
                         )
                     }}
-                    className="flex snap-x snap-mandatory overflow-x-auto"
+                    className="flex snap-x snap-mandatory overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
                 >
 
                     {/* merged image alanı, her section bütün scroll alanını kaplıyor -> merged img, rating ve submit rating */}
@@ -417,7 +438,7 @@ export default function PostCard({ post, canRate, currentUser }: PostCardProps) 
                         </div>
                         {/* verdiğin score ve submit rating alanı */}
                         <div className="space-y-3 p-4">
-                            <div className="flex flex-wrap gap-4 text-sm">
+                            <div className="flex flex-wrap justify-center gap-4 text-sm">
                                 {post.images.map((image, index) => (
                                     <button
                                         key={image.id}
@@ -434,18 +455,6 @@ export default function PostCard({ post, canRate, currentUser }: PostCardProps) 
                                 ))}
                             </div>
 
-                            <Button
-                                type="button"
-                                onClick={submitRatings}
-                                disabled={
-                                    !canRate ||
-                                    !allScoresSelected ||
-                                    isRateSubmitting
-                                }
-                                className="w-full"
-                            >
-                                {isRateSubmitting ? "Submitting..." : "Submit ratings"}
-                            </Button>
 
                             {!canRate && (
                                 <p className="text-sm text-muted-foreground">
@@ -486,7 +495,7 @@ export default function PostCard({ post, canRate, currentUser }: PostCardProps) 
                                 disabled={!canRate || isRateSubmitting}
                                 className="p-4"
                             >
-                                <legend className="px-1 text-sm font-medium">
+                                <legend className="mx-auto px-1 pt-4 pb-0 text-center text-sm font-medium">
                                     Rate photo {index + 1}
                                 </legend>
 
@@ -540,12 +549,20 @@ export default function PostCard({ post, canRate, currentUser }: PostCardProps) 
                         <ChevronLeft />
                     </Button>
 
-                    <span
-                        aria-live="polite"
-                        className="text-sm text-muted-foreground"
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={submitRatings}
+                        disabled={
+                            !canRate ||
+                            !allScoresSelected ||
+                            isRateSubmitting
+                        }
+                        className="h-8 rounded-full px-4 text-xs font-medium shadow-none"
                     >
-                        {activeSlide + 1} / {slideCount}
-                    </span>
+                        {isRateSubmitting ? "Submitting..." : "Submit ratings"}
+                    </Button>
 
                     <Button
                         type="button"
@@ -569,29 +586,61 @@ export default function PostCard({ post, canRate, currentUser }: PostCardProps) 
 
                 <div className="absolute inset-0 flex min-h-0 flex-col">
                     <header className="flex shrink-0 items-center gap-2 border-b px-4 py-2 text-sm font-semibold">
-                        <div className="size-6 shrink-0 overflow-hidden rounded-full">
-                            {post.author.image ? (
-                                <CldImage
-                                    src={post.author.image}
-                                    width={24}
-                                    height={24}
-                                    crop="fill"
-                                    alt={`${post.author.username} profile picture`}
-                                    className="h-full w-full object-cover rounded-full"
-                                />
-                            ) : (
-                                <Image
-                                    src={getProfileImageSource(post.author.username)}
-                                    width={24}
-                                    height={24}
-                                    alt={`${post.author.username} profile picture`}
-                                    className="h-full w-full object-cover rounded-full"
-                                />
-                            )}
-                        </div>
-                        <span>
-                            {post.author.username}
-                        </span>
+                        <Link
+                            href={`/user?username=${encodeURIComponent(post.author.username)}`}
+                            className="flex min-w-0 items-center gap-2"
+                        >
+                            <div className="size-6 shrink-0 overflow-hidden rounded-full">
+                                {post.author.image ? (
+                                    <CldImage
+                                        src={post.author.image}
+                                        width={24}
+                                        height={24}
+                                        crop="fill"
+                                        alt={`${post.author.username} profile picture`}
+                                        className="h-full w-full object-cover rounded-full"
+                                    />
+                                ) : (
+                                    <Image
+                                        src={getProfileImageSource(post.author.username)}
+                                        width={24}
+                                        height={24}
+                                        alt={`${post.author.username} profile picture`}
+                                        className="h-full w-full object-cover rounded-full"
+                                    />
+                                )}
+                            </div>
+                            <span className="min-w-0 truncate">
+                                {post.author.username}
+                            </span>
+                        </Link>
+                        {isOwner && (
+                            <div className="ml-auto shrink-0">
+                                <DropdownMenu modal={false}>
+                                    <DropdownMenuTrigger asChild>
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon-sm"
+                                            aria-label="Post options"
+                                            disabled={isDeleting}
+                                        >
+                                            <MoreHorizontal size={18} />
+                                        </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end" className="w-40">
+                                        <DropdownMenuItem
+                                            variant="destructive"
+                                            disabled={isDeleting}
+                                            onSelect={() => void deletePost()}
+                                        >
+                                            <Trash2 size={16} />
+                                            {isDeleting ? "Deleting..." : "Delete Post"}
+                                        </DropdownMenuItem>
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+                            </div>
+                        )}
                     </header>
 
                     {post.content && (
@@ -605,6 +654,20 @@ export default function PostCard({ post, canRate, currentUser }: PostCardProps) 
 
                         {comments.length > 0 &&
                             commentsList}
+                        {isCommentFetching && (
+                            <div
+                                role="status"
+                                className={`flex items-center justify-center gap-2 text-sm text-muted-foreground ${
+                                    comments.length === 0 ? "min-h-full" : "py-4"
+                                }`}
+                            >
+                                <LoaderCircle
+                                    className="size-5 animate-spin motion-reduce:animate-none"
+                                    aria-hidden="true"
+                                />
+                                <span>Loading comments...</span>
+                            </div>
+                        )}
                         {hasMoreComments &&
                             <div ref={commentsInfiniteScrollRef}>
                             </div>
@@ -630,14 +693,48 @@ export default function PostCard({ post, canRate, currentUser }: PostCardProps) 
                             className="block field-sizing-content w-full p-2 text-sm leading-5 border rounded-md min-h-[calc(1lh+16px)] max-h-[calc(3lh+16px)] resize-none overflow-y-auto"
                         />
 
-                        <Button
-                            type="button"
-                            className="mt-2 w-full"
-                            onClick={() => submitComment()}
-                            disabled={isCommentSubmitting}
-                        >
-                            Send
-                        </Button>
+                        <div className="mt-2 flex items-center gap-2">
+                            <span
+                                className="inline-flex items-center gap-1.5 text-sm text-muted-foreground"
+                                title={`${post.raterCount} people rated this post`}
+                                aria-label={`${post.raterCount} people rated this post`}
+                            >
+                                {post.raterCount}
+                                <Star size={16} aria-hidden="true" />
+                            </span>
+
+                            <span
+                                className="inline-flex items-center gap-1.5 text-sm text-muted-foreground"
+                                title={`${commentCount} comments`}
+                                aria-label={`${commentCount} comments`}
+                            >
+                                {commentCount}
+                                <MessageCircle size={16} aria-hidden="true" />
+                            </span>
+
+                            <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon-sm"
+                                className="rounded-full"
+                                aria-label="Copy post URL"
+                                title="Share"
+                                onClick={() => void sharePost()}
+                            >
+                                <Share2 size={16} />
+                            </Button>
+
+                            <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => submitComment()}
+                                disabled={isCommentSubmitting}
+                                className="ml-auto h-8 rounded-full px-3 text-xs font-medium shadow-none"
+                            >
+                                {isCommentSubmitting ? "Sending..." : "Send"}
+                            </Button>
+                        </div>
                     </div>
                 </div>
             </aside>

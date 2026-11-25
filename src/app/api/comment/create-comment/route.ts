@@ -1,12 +1,17 @@
-import { auth } from "@/lib/auth";
+import { auth } from "@/lib/auth"
 import { z } from "zod"
 import prisma from "@/lib/prisma"
-import { RequestError } from "@/utils/classes/RequestError";
+import { RequestError } from "@/utils/classes/RequestError"
+import { randomUUID } from "node:crypto"
+import type { CommentCreatedNotification, ReplyCreatedNotification } from "@/types/notification"
 
 const commentSchema = z.object({
     postId: z.string().trim().min(1),
     content: z.string().trim().min(1).max(200),
-    parentId: z.string().trim().min(1).nullish()
+    parentId: z.string().trim().min(1).nullish(),
+    replyToCommentId: z.string().trim().min(1).max(128).nullish(),
+}).refine(data => !data.replyToCommentId || Boolean(data.parentId), {
+    message: "A reply target requires a parent comment.",
 })
 
 export async function POST(req: Request) {
@@ -42,7 +47,7 @@ export async function POST(req: Request) {
                 { status: 400 }
             )
         }
-        const { postId, content, parentId } = parsed.data
+        const { postId, content, parentId, replyToCommentId } = parsed.data
         const userId = session.user.id
 
         const comment = await prisma.$transaction(async tx => {
@@ -56,7 +61,8 @@ export async function POST(req: Request) {
                     ]
                 },
                 select: {
-                    id: true
+                    id: true,
+                    authorId: true,
                 }
             })
 
@@ -65,14 +71,19 @@ export async function POST(req: Request) {
 
             }
 
+            let notificationReceiverId = post.authorId
 
             if (parentId) {
                 let i = 0
-                let currentParentId = parentId
+                let currentParentId: string | null = parentId
                 while (currentParentId !== null && i < 4) {
 
                     i++
-                    const parentComment: any = await tx.comment.findFirst({
+                    const parentComment: {
+                        id: string
+                        parentId: string | null
+                        authorId: string
+                    } | null = await tx.comment.findFirst({
                         where: {
                             id: currentParentId,
                             postId,
@@ -80,12 +91,15 @@ export async function POST(req: Request) {
                         select: {
                             id: true,
                             parentId: true,
+                            authorId: true,
                         },
                     })
 
                     if (parentComment === null) {
                         throw new RequestError("Parent comment missing.", 404)
                     }
+
+                    if (i === 1) notificationReceiverId = parentComment.authorId
 
                     currentParentId = parentComment.parentId
 
@@ -99,9 +113,26 @@ export async function POST(req: Request) {
                     }
                 }
 
+                // En derin yanıtta parentId kardeş seviyesini korur; alıcı gerçek hedefin sahibidir.
+                if (replyToCommentId && replyToCommentId !== parentId) {
+                    const replyTarget = await tx.comment.findFirst({
+                        where: { id: replyToCommentId, postId },
+                        select: { parentId: true, authorId: true },
+                    })
+
+                    if (!replyTarget) {
+                        throw new RequestError("Reply target not found.", 404)
+                    }
+                    if (i !== 3 || replyTarget.parentId !== parentId) {
+                        throw new RequestError("Reply target does not match the parent comment.", 400)
+                    }
+
+                    notificationReceiverId = replyTarget.authorId
+                }
+
             }
 
-            return await tx.comment.create({
+            const createdComment = await tx.comment.create({
                 data: {
                     content,
                     postId,
@@ -109,6 +140,33 @@ export async function POST(req: Request) {
                     parentId: parentId ?? null
                 }
             })
+
+            if (notificationReceiverId !== userId) {
+                const notification: CommentCreatedNotification | ReplyCreatedNotification = {
+                    id: randomUUID(),
+                    type: parentId ? "reply_created" : "comment_created",
+                    targetType: "comment",
+                    targetId: createdComment.id,
+                    senderId: userId,
+                    receiverId: notificationReceiverId,
+                }
+
+                await tx.notificationOutbox.create({
+                    data: {
+                        id: notification.id,
+                        payload: notification,
+                    },
+                })
+            }
+
+            const commentCount = await tx.comment.count({
+                where: { postId },
+            })
+
+            return {
+                ...createdComment,
+                commentCount,
+            }
         })
 
         return Response.json(

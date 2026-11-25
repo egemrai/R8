@@ -1,7 +1,7 @@
 'use client'
 
-import { Button } from "@/components/ui/button"
-import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { Button } from "@/_components/ui/button"
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/_components/ui/field"
 import { getCroppedImg } from "@/lib/cropImage"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { X } from "lucide-react"

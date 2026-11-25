@@ -1,11 +1,11 @@
-import { Container } from "@/components/egem-ui/Container"
+import { Container } from "@/_components/egem-ui/Container"
 import style from '../account.module.css'
 import {
     Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle,
-} from "@/components/ui/card"
+} from "@/_components/ui/card"
 import Link from "next/link"
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
-import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/_components/ui/dialog"
+import { Button } from "@/_components/ui/button"
 import AccountLeftPanel from "@/app/account/_components/account-left-panel"
 
 export async function UserInfoPage() {

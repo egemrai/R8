@@ -1,7 +1,11 @@
 import { auth } from "@/lib/auth"
 import prisma from "@/lib/prisma"
+import { getPostRaterCounts } from "@/lib/post/get-rater-counts"
+import type { PostRatingResult } from "@/types/post"
 import { RequestError } from "@/utils/classes/RequestError"
 import { z } from "zod"
+import { randomUUID } from "node:crypto"
+import type { RatingNotification } from "@/types/notification"
 
 export const runtime = "nodejs"
 
@@ -77,6 +81,7 @@ export async function POST(req: Request) {
                     ],
                 },
                 select: {
+                    authorId: true,
                     images: {
                         select: {
                             id: true,
@@ -101,7 +106,20 @@ export async function POST(req: Request) {
                 )
             }
 
-            for (const rating of ratings) {
+            // Aynı kullanıcıdan eşzamanlı istekler gelse de yalnız ilk işlem yeni oy oluşturur.
+            const orderedRatings = [...ratings].sort((a, b) => (
+                a.imageId < b.imageId ? -1 : a.imageId > b.imageId ? 1 : 0
+            ))
+            const createdRatings = await tx.imageRating.createMany({
+                data: orderedRatings.map(rating => ({
+                    userId,
+                    imageId: rating.imageId,
+                    score: rating.score,
+                })),
+                skipDuplicates: true,
+            })
+
+            for (const rating of orderedRatings) {
                 // Oy yoksa oluşturur; varsa aynı kaydı günceller.
                 await tx.imageRating.upsert({
                     where: {
@@ -120,10 +138,46 @@ export async function POST(req: Request) {
                     },
                 })
             }
+
+            if (createdRatings.count > 0 && post.authorId !== userId) {
+                const notification: RatingNotification = {
+                    id: randomUUID(),
+                    type: "rating",
+                    targetType: "post",
+                    targetId: postId,
+                    senderId: userId,
+                    receiverId: post.authorId,
+                }
+
+                await tx.notificationOutbox.create({
+                    data: { id: notification.id, payload: notification },
+                })
+            }
         })
 
+        const [averages, raterCounts] = await Promise.all([
+            prisma.imageRating.groupBy({
+                by: ["imageId"],
+                where: { imageId: { in: [...imageIds] } },
+                _avg: { score: true },
+            }),
+            getPostRaterCounts([postId]),
+        ])
+        const averageByImageId = new Map(
+            averages.map(rating => [rating.imageId, rating._avg.score])
+        )
+        const result: PostRatingResult = {
+            postId,
+            raterCount: raterCounts.get(postId) ?? 0,
+            images: ratings.map(rating => ({
+                id: rating.imageId,
+                averageScore: averageByImageId.get(rating.imageId) ?? null,
+                userScore: rating.score,
+            })),
+        }
+
         return Response.json(
-            { success: true },
+            { success: true, ...result },
             { status: 200 }
         )
     } catch (error) {
