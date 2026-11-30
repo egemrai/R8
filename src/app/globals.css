@@ -4,6 +4,12 @@
 
 @custom-variant dark (&:is(.dark *));
 
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-close-button] {
+  left: auto;
+  right: 0;
+  transform: translate(35%, -35%);
+}
+
 .ege{
   --background: #73eb77;
 }

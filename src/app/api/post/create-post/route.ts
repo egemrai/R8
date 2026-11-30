@@ -1,15 +1,10 @@
 import { auth } from "@/lib/auth"
 import prisma from "@/lib/prisma"
-import { v2 as cloudinary, type UploadApiResponse } from "cloudinary"
+import type { UploadApiResponse } from "cloudinary"
+import { cloudinary, createCloudinaryPublicId, deleteEnvironmentImage } from "@/lib/cloudinary-assets"
 import { z } from "zod"
 
 export const runtime = "nodejs"
-
-cloudinary.config({
-    cloud_name: process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME,
-    api_key: process.env.NEXT_PUBLIC_CLOUDINARY_API_KEY,
-    api_secret: process.env.CLOUDINARY_API_SECRET,
-})
 
 const scoreLocations = {
     "top-left": "topLeft",
@@ -46,7 +41,8 @@ async function uploadImage(file: File): Promise<UploadApiResponse> {
         const stream = cloudinary.uploader.upload_stream(
             {
                 resource_type: "image",
-                folder: "post-images",
+                public_id: createCloudinaryPublicId("post-images"),
+                overwrite: false,
                 allowed_formats: ["png", "jpg", "jpeg", "webp"],
             },
             (error, result) => {
@@ -87,14 +83,7 @@ async function cleanupUploads(uploads: UploadApiResponse[]) {
 
                 if (mergedImage || image) return
 
-                const result = await cloudinary.uploader.destroy(
-                    upload.public_id,
-                    { resource_type: "image", invalidate: true }
-                )
-
-                if (result.result !== "ok" && result.result !== "not found") {
-                    throw new Error("Cloudinary cleanup failed.")
-                }
+                await deleteEnvironmentImage(upload.public_id)
             } catch (error) {
                 console.error("Post image cleanup failed:", {
                     publicId: upload.public_id,

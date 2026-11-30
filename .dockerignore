@@ -35,3 +35,13 @@ coverage
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+**/node_modules
+**/dist
+**/.next
+**/src/generated/prisma
+**/.env
+**/.env.*
+outputs
+console-log-data
+*.tsbuildinfo

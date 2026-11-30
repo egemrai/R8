@@ -4,7 +4,12 @@ import { connectRabbitMQ } from "./lib/rabbitmq.js"
 import { startNotificationConsumer } from "./consumers/notification.js"
 import { prisma } from "./lib/prisma.js"
 
-dotenv.config({ path: ".env.development" })
+dotenv.config({
+    path:
+        process.env.NODE_ENV === "production"
+            ? ".env.production"
+            : ".env.development",
+})
 
 const port = Number(process.env.PORT ?? "5002")
 

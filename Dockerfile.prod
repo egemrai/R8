@@ -1,0 +1,76 @@
+# syntax=docker/dockerfile:1
+
+FROM node:22-bookworm-slim AS base
+
+WORKDIR /app
+
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends openssl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV NEXT_TELEMETRY_DISABLED=1
+
+
+FROM base AS dependencies
+
+COPY package*.json ./
+
+RUN npm ci
+
+
+FROM dependencies AS source
+
+COPY src ./src
+COPY public ./public
+COPY prisma ./prisma
+
+COPY prisma.config.ts next.config.ts tsconfig.json postcss.config.mjs ./
+
+RUN DATABASE_URL=postgresql://build:build@localhost:5432/build \
+    npx prisma generate
+
+
+FROM source AS web-build
+
+RUN --mount=type=secret,id=frontend_env,target=/app/.env.production,required=true \
+    npm run build
+
+
+FROM base AS frontend
+
+ENV NODE_ENV=production
+ENV HOSTNAME=0.0.0.0
+ENV PORT=3000
+
+COPY --from=web-build --chown=node:node /app/.next/standalone ./
+COPY --from=web-build --chown=node:node /app/.next/static ./.next/static
+COPY --from=web-build --chown=node:node /app/public ./public
+
+RUN mkdir -p /app/.next/cache \
+    && chown -R node:node /app/.next/cache
+
+USER node
+
+EXPOSE 3000
+
+CMD ["node", "server.js"]
+
+
+FROM source AS worker
+
+ENV NODE_ENV=production
+
+RUN npm prune --omit=dev
+
+USER node
+
+CMD ["node", "--import", "tsx", "src/jobs/bullmq/workers/user.ts"]
+
+
+FROM source AS tooling
+
+ENV NODE_ENV=production
+
+USER node
+
+CMD ["npx", "prisma", "migrate", "deploy"]

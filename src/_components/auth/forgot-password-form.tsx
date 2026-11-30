@@ -8,10 +8,8 @@ import { Button } from "@/_components/ui/button"
 import {
     Card,
     CardContent,
-    CardDescription,
     CardFooter,
     CardHeader,
-    CardTitle,
 } from "@/_components/ui/card"
 import {
     Field,
@@ -20,17 +18,15 @@ import {
     FieldLabel,
 } from "@/_components/ui/field"
 import { Input } from "@/_components/ui/input"
-import { signInAction } from "@/actions/auth"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { authClient } from "@/lib/auth-client"
 import { useEffect, useState } from "react"
-import { Eye, EyeOff } from "lucide-react"
-import { requestPasswordReset } from "better-auth/api"
 
 export function ForgotPasswordForm() {
 
     const router = useRouter()
+    const [retryIn, setRetryIn] = useState(0)
 
     const {
         data: session,
@@ -42,12 +38,20 @@ export function ForgotPasswordForm() {
         if (!isPending && session) {
             router.replace("/")
         }
-    }, [session])
+    }, [isPending, session, router])
+
+    useEffect(() => {
+        if (retryIn === 0) return
+
+        const timeout = window.setTimeout(() => {
+            setRetryIn(previous => Math.max(0, previous - 1))
+        }, 1000)
+
+        return () => window.clearTimeout(timeout)
+    }, [retryIn])
 
     const formSchema = z.object({
-        email: z
-            .email("Invalid email")
-            .trim(),
+        email: z.string().trim().email("Invalid email address."),
     })
 
     const form = useForm<z.infer<typeof formSchema>>({
@@ -58,25 +62,44 @@ export function ForgotPasswordForm() {
     })
 
     async function onSubmit(formData: z.infer<typeof formSchema>) {
+        if (isPending || session || retryIn > 0) return
+
         try {
-
-            if (session) {
-                throw new Error('Already signed in')
-            }
-            const { data, error } = await authClient.requestPasswordReset({
-                email: formData.email, // required
+            const { error } = await authClient.requestPasswordReset({
+                email: formData.email,
                 redirectTo: "/reset-password",
+                fetchOptions: {
+                    onError: ({ response }) => {
+                        if (response.status !== 429) return
 
+                        const retryAfter = Number(
+                            response.headers.get("Retry-After") ||
+                            response.headers.get("X-Retry-After")
+                        )
+
+                        if (Number.isFinite(retryAfter) && retryAfter > 0) {
+                            setRetryIn(Math.ceil(retryAfter))
+                        }
+                    },
+                },
             })
 
             if (error) {
-                throw new Error(error.message)
+                throw new Error(
+                    error.message || "Failed to request a password reset."
+                )
             }
-            toast.success('email successfully sent.')
+
+            setRetryIn(60)
+            toast.success(
+                "If an account exists with this email, a reset link has been sent."
+            )
         } catch (error) {
-            toast.error("Send reset password email failed", {
-                description: String(error) || 'e',
-            })
+            toast.error(
+                error instanceof Error
+                    ? error.message
+                    : "Failed to request a password reset. Please try again."
+            )
         }
     }
 
@@ -99,9 +122,11 @@ export function ForgotPasswordForm() {
                                     <Input
                                         {...field}
                                         id="email"
+                                        type="email"
                                         aria-invalid={fieldState.invalid}
-                                        placeholder="..."
-                                        autoComplete="off"
+                                        placeholder="you@example.com"
+                                        autoComplete="email"
+                                        disabled={form.formState.isSubmitting}
                                     />
                                     {fieldState.invalid && (
                                         <FieldError errors={[fieldState.error]} />
@@ -116,8 +141,23 @@ export function ForgotPasswordForm() {
             <CardFooter>
                 <Field orientation="vertical">
 
-                    <Button className="bg-blue-500" type="submit" variant="outline" form="get-reset-password-URL-form">
-                        Send reset password email
+                    <Button
+                        className="bg-blue-500"
+                        type="submit"
+                        variant="outline"
+                        form="get-reset-password-URL-form"
+                        disabled={
+                            form.formState.isSubmitting ||
+                            isPending ||
+                            Boolean(session) ||
+                            retryIn > 0
+                        }
+                    >
+                        {form.formState.isSubmitting
+                            ? "Sending..."
+                            : retryIn > 0
+                                ? `Resend in ${retryIn}s`
+                                : "Send reset link"}
                     </Button>
                     <Link className="text-center underline" href={`/sign-up`}>
                         Sign up

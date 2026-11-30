@@ -484,8 +484,8 @@ export default function FeedPostCard({ post, canRate, isOwner, currentUser, onRa
                             </div>
                         </Link>
                         {/* verdiğin score ve submit rating alanı */}
-                        <div className="space-y-3 p-4">
-                            <div className="flex flex-wrap justify-center gap-4 text-sm">
+                        <div className="space-y-3 px-4 py-3">
+                            <div className="flex min-h-10 flex-wrap items-center justify-center gap-4 text-sm">
                                 {post.images.map((image, index) => (
                                     <button
                                         key={image.id}
@@ -543,12 +543,9 @@ export default function FeedPostCard({ post, canRate, isOwner, currentUser, onRa
 
                             <fieldset
                                 disabled={!canRate || isRateSubmitting}
-                                className="p-4"
+                                aria-label={`Rate photo ${index + 1}`}
+                                className="px-4 py-3"
                             >
-                                <legend className="mx-auto px-1 pt-4 pb-0 text-center text-sm font-medium">
-                                    Rate photo {index + 1}
-                                </legend>
-
                                 <div className="grid grid-cols-8 gap-1">
                                     {scoreOptions.map(score => (
                                         <label

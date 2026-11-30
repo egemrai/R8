@@ -1,15 +1,9 @@
 import { auth } from "@/lib/auth"
 import prisma from "@/lib/prisma"
-import { v2 as cloudinary } from "cloudinary"
+import { deleteEnvironmentImage } from "@/lib/cloudinary-assets"
 import { z } from "zod"
 
 export const runtime = "nodejs"
-
-cloudinary.config({
-    cloud_name: process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME,
-    api_key: process.env.NEXT_PUBLIC_CLOUDINARY_API_KEY,
-    api_secret: process.env.CLOUDINARY_API_SECRET,
-})
 
 const deletePostSchema = z.object({
     postId: z.string().trim().min(1),
@@ -69,13 +63,7 @@ export async function DELETE(req: Request) {
         // Temizlik hatası, veritabanında tamamlanmış silme işlemini başarısız göstermez.
         await Promise.all(Array.from(publicIds).map(async publicId => {
             try {
-                const result = await cloudinary.uploader.destroy(publicId, {
-                    resource_type: "image",
-                    invalidate: true,
-                })
-                if (result.result !== "ok" && result.result !== "not found") {
-                    throw new Error("Cloudinary image cleanup failed.")
-                }
+                await deleteEnvironmentImage(publicId)
             } catch (error) {
                 //silinmeyen resimlerin publicId'lerini loglayıp sakla, sonra heposini tekrar sil.
                 console.error("Deleted post image cleanup failed:", { publicId, error })

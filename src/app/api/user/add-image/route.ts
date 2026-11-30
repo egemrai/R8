@@ -2,14 +2,9 @@ import { auth } from "@/lib/auth"
 import prisma from "@/lib/prisma"
 import { headers } from "next/headers"
 
-import { v2 as cloudinary, type UploadApiResponse } from "cloudinary"
+import type { UploadApiResponse } from "cloudinary"
 import { deleteUnusedCloudinaryImage } from "@/jobs/bullmq/producers/user"
-
-cloudinary.config({
-    cloud_name: process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME,
-    api_key: process.env.NEXT_PUBLIC_CLOUDINARY_API_KEY,
-    api_secret: process.env.CLOUDINARY_API_SECRET,
-})
+import { cloudinary, createCloudinaryPublicId, deleteEnvironmentImage } from "@/lib/cloudinary-assets"
 
 
 //deleteUnusedCloudinaryImage 3 kere kullanılcak -> her birinde tek tek try catch uğraşmamak için dışarıda bu fonksiyon yazdım
@@ -83,7 +78,8 @@ export async function POST(req: Request) {
             const stream = cloudinary.uploader.upload_stream(
                 {
                     resource_type: "image",
-                    folder: `profile-images`,
+                    public_id: createCloudinaryPublicId("profile-images"),
+                    overwrite: false,
                     allowed_formats: ["png", "jpg", "jpeg", "webp"],
                 },
                 (error, result) => {
@@ -150,12 +146,7 @@ export async function POST(req: Request) {
             })
 
             if (references === 0) {
-                const result = await cloudinary.uploader.destroy(publicId, {
-                    invalidate: true,
-                })
-                if (result.result !== "ok" && result.result !== "not found") {
-                    throw new Error(`Cloudinary delete failed: ${result.result}`)
-                }
+                await deleteEnvironmentImage(publicId)
             }
         } catch (cleanupError) {
             console.error("New image cleanup failed:", cleanupError)
@@ -171,13 +162,7 @@ export async function POST(req: Request) {
     // Alt kısım -> aynı anda 2 PP yüklendiği tespit edilirse -> öncedencloudinary'ye yükleneni cloudinaryden silmek için
     if (updatedCount === 0) {
         try {
-            const result = await cloudinary.uploader.destroy(publicId, {
-                invalidate: true,
-            })
-
-            if (result.result !== "ok" && result.result !== "not found") {
-                throw new Error(`Cloudinary delete failed: ${result.result}`)
-            }
+            await deleteEnvironmentImage(publicId)
         } catch (error) {
             console.error("Unused image cleanup failed:", error)
             await scheduleImageCleanup(publicId)
@@ -194,13 +179,7 @@ export async function POST(req: Request) {
         oldPublicId !== publicId
     ) {
         try {
-            const result = await cloudinary.uploader.destroy(oldPublicId, {
-                invalidate: true,
-            })
-
-            if (result.result !== "ok" && result.result !== "not found") {
-                throw new Error(`Cloudinary delete failed: ${result.result}`)
-            }
+            await deleteEnvironmentImage(oldPublicId)
         } catch (error) {
             console.error("Failed to delete old picture:", error)
             await scheduleImageCleanup(oldPublicId)

@@ -17,7 +17,6 @@ export async function AccountLayout({
         <>
 
             <Container >
-                <h1 className={`${style.egem} font-bold text-5xl text-end`}>renk güzel</h1>
                 <div className={`${style.grid_div}`}>
                     <AccountLeftPanel />
                     <div>

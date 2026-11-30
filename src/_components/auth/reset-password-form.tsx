@@ -1,7 +1,7 @@
 "use client"
 
 import { zodResolver } from "@hookform/resolvers/zod"
-import { Controller, useForm } from "react-hook-form"
+import { useForm } from "react-hook-form"
 import { toast } from "sonner"
 import * as z from "zod"
 import { Button } from "@/_components/ui/button"
@@ -20,13 +20,11 @@ import {
     FieldLabel,
 } from "@/_components/ui/field"
 import { Input } from "@/_components/ui/input"
-import { signInAction } from "@/actions/auth"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { authClient } from "@/lib/auth-client"
 import { useEffect, useState } from "react"
 import { Eye, EyeOff } from "lucide-react"
-import { requestPasswordReset } from "better-auth/api"
 
 export function ResetPasswordForm() {
 
@@ -42,20 +40,14 @@ export function ResetPasswordForm() {
         if (!isPending && session) {
             router.replace("/")
         }
-    }, [session])
+    }, [isPending, session, router])
 
     const searchParams = useSearchParams()
-    const token = searchParams.get('token')
+    const token = searchParams.get("token")
+    const hasInvalidLink = !token || searchParams.has("error")
 
     const [newPasswordInputType, setNewPasswordInputType] = useState<"text" | "password">('password')
     const [confirmPasswordInputType, setConfirmPasswordInputType] = useState<"text" | "password">('password')
-
-    useEffect(() => {
-        if (!token) {
-            toast.error("Missing token.")
-            router.push("/")
-        }
-    }, [token, router])
 
     const formSchema = z.object({
         newPassword: z
@@ -80,31 +72,57 @@ export function ResetPasswordForm() {
     })
 
     async function onSubmit(formData: z.infer<typeof formSchema>) {
+        if (isPending || session || hasInvalidLink || !token) return
+
         try {
-
-            if (session) {
-                throw new Error('Already signed in')
-            }
-            if (!token) {
-                toast.error("Missing token.")
-                return
-            }
-            const { data, error } = await authClient.resetPassword({
-                newPassword: formData.newPassword, // required 
-                token: token,
-
+            const { error } = await authClient.resetPassword({
+                newPassword: formData.newPassword,
+                token,
             })
 
             if (error) {
-                throw new Error(error.message)
+                if (error.code === "INVALID_TOKEN") {
+                    router.replace("/reset-password?error=INVALID_TOKEN")
+                    return
+                }
+
+                throw new Error(
+                    error.message || "Failed to reset your password."
+                )
             }
 
-            toast.success('Password changed successfully.')
+            form.reset()
+            toast.success("Password reset successfully. Please sign in.")
+            router.replace("/sign-in")
         } catch (error) {
-            toast.error("failed to change password.", {
-                description: String(error) || 'e',
-            })
+            toast.error(
+                error instanceof Error
+                    ? error.message
+                    : "Failed to reset your password. Please try again."
+            )
         }
+    }
+
+    if (hasInvalidLink) {
+        return (
+            <Card className="w-full sm:max-w-md">
+                <CardHeader>
+                    <CardTitle>Reset link unavailable</CardTitle>
+                    <CardDescription>
+                        This link is missing, invalid, expired, or already used.
+                        Please request a new password reset link.
+                    </CardDescription>
+                </CardHeader>
+
+                <CardFooter>
+                    <Button asChild variant="outline">
+                        <Link href="/send-reset-password">
+                            Request a new link
+                        </Link>
+                    </Button>
+                </CardFooter>
+            </Card>
+        )
     }
 
     return (
@@ -116,7 +134,7 @@ export function ResetPasswordForm() {
                 <form id="get-reset-password-URL-form" onSubmit={form.handleSubmit(onSubmit)}>
                     <FieldGroup>
                         <Field data-invalid={!!form.formState.errors.newPassword}>
-                            <FieldLabel htmlFor="imageCount">
+                            <FieldLabel htmlFor="newPassword">
                                 New password
                             </FieldLabel>
 
@@ -126,7 +144,8 @@ export function ResetPasswordForm() {
                                     id="newPassword"
                                     aria-invalid={!!form.formState.errors.newPassword}
                                     placeholder="..."
-                                    autoComplete="off"
+                                    autoComplete="new-password"
+                                    disabled={form.formState.isSubmitting}
                                     type={newPasswordInputType}
                                     {...form.register("newPassword")}
                                 // {...form.register("newPassword", {
@@ -169,7 +188,8 @@ export function ResetPasswordForm() {
                                     id="confirmPassword"
                                     aria-invalid={!!form.formState.errors.confirmPassword}
                                     placeholder="..."
-                                    autoComplete="off"
+                                    autoComplete="new-password"
+                                    disabled={form.formState.isSubmitting}
                                     type={confirmPasswordInputType}
                                     {...form.register("confirmPassword")}
                                 />
@@ -202,8 +222,20 @@ export function ResetPasswordForm() {
             <CardFooter>
                 <Field orientation="vertical">
 
-                    <Button className="bg-blue-500" type="submit" variant="outline" form="get-reset-password-URL-form">
-                        Set new password
+                    <Button
+                        className="bg-blue-500"
+                        type="submit"
+                        variant="outline"
+                        form="get-reset-password-URL-form"
+                        disabled={
+                            form.formState.isSubmitting ||
+                            isPending ||
+                            Boolean(session)
+                        }
+                    >
+                        {form.formState.isSubmitting
+                            ? "Resetting..."
+                            : "Reset password"}
                     </Button>
                     <Link className="text-center underline" href={`/sign-up`}>
                         Sign up

@@ -1,14 +1,8 @@
 import { auth } from "@/lib/auth"
 import { headers } from "next/headers"
-import { v2 as cloudinary } from "cloudinary"
+import { deleteEnvironmentImage } from "@/lib/cloudinary-assets"
 import prisma from "@/lib/prisma"
 import { deleteUserImageFromDB } from "@/jobs/bullmq/producers/user"
-
-cloudinary.config({
-    cloud_name: process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME,
-    api_key: process.env.NEXT_PUBLIC_CLOUDINARY_API_KEY,
-    api_secret: process.env.CLOUDINARY_API_SECRET,
-})
 
 export async function POST(req: Request) {
 
@@ -41,16 +35,7 @@ export async function POST(req: Request) {
     }
 
     try {
-        const result = await cloudinary.uploader.destroy(user.image, {
-            invalidate: true,
-        })
-
-        if (result.result !== "ok" && result.result !== "not found") {
-            return Response.json(
-                { error: "Failed to delete image" },
-                { status: 502 }
-            )
-        }
+        await deleteEnvironmentImage(user.image)
     } catch (error) {
         console.error("Cloudinary delete error:", error)
 

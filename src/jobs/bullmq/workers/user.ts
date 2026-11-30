@@ -3,13 +3,7 @@ import { redis } from "@/lib/redis";
 import { indexJustOneUser } from "@/elasticSearch/user/indexUsersToElasticSearch";
 import prisma from "@/lib/prisma";
 import { elasticSearchClient } from "@/lib/elasticSearch";
-import { v2 as cloudinary } from "cloudinary"
-
-cloudinary.config({
-    cloud_name: process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME,
-    api_key: process.env.NEXT_PUBLIC_CLOUDINARY_API_KEY,
-    api_secret: process.env.CLOUDINARY_API_SECRET,
-})
+import { deleteEnvironmentImage } from "@/lib/cloudinary-assets";
 
 
 new Worker(
@@ -52,13 +46,7 @@ new Worker(
             // Hâlâ bir profil tarafından kullanılıyorsa silme.
             if (references > 0) return
 
-            const result = await cloudinary.uploader.destroy(publicId, {
-                invalidate: true,
-            })
-
-            if (result.result !== "ok" && result.result !== "not found") {
-                throw new Error(`Cloudinary delete failed: ${result.result}`)
-            }
+            await deleteEnvironmentImage(publicId)
         }
         else if (job.name === "delete-user-image-from-DB") {
             const { userId, publicId } = job.data
